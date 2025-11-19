@@ -1,0 +1,321 @@
+<!--
+PWA Thời khoá biểu — Phiên bản với GitHub Sync (Frontend-only)
+
+Hướng dẫn ngắn:
+1) Tạo 1 repository trên GitHub (public hoặc private). Ghi nhớ:
+   - owner (username)
+   - repo name
+   - path file: ví dụ `data/pigdog.json`
+2) Tạo một Personal Access Token (PAT) trên GitHub
+   - Vào Settings -> Developer settings -> Personal access tokens -> Tokens (classic) -> Generate new token
+   - Chọn scope: `repo` (để có thể ghi file trong repo). Nếu repo public, bạn có thể thử chỉ `public_repo` nhưng an toàn là `repo`.
+   - **Lưu token** (sẽ không hiển thị lại).
+3) Mở file `index.html` bên dưới trong trình soạn thảo, thay đổi các giá trị mặc định (owner, repo, path) hoặc nhập trực tiếp trong giao diện khi lần đầu chạy.
+4) Triển khai lên host (hoặc mở file local). PWA có thể Add-to-Home trên iPhone/Android. Token cần để push commit — nắm token là nhạy cảm; bạn có thể dùng token tạm thời hoặc GitHub App cho bảo mật hơn.
+
+AN TOÀN & LƯU Ý BẢO MẬT:
+- Token là bí mật: nếu ai có token có thể ghi vào repo. Không chia sẻ token công khai.
+- Tốt nhất: tạo 1 repo riêng cho data hoặc dùng GitHub App / backend để ẩn token. Tuy nhiên code hiện tại cho phép bạn sync trực tiếp từ client (nhanh và đơn giản).
+
+-----------------------------------------
+File: index.html (frontend hoàn chỉnh)
+-----------------------------------------
+-->
+
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Thời khoá biểu — Pig & Dog (GitHub Sync)</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#ffffff">
+  <style>
+    :root{--glass: rgba(255,255,255,0.7)}
+    *{box-sizing:border-box;font-family:Inter, system-ui, Arial, sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#f7f7f9 0%, #fff 100%);min-height:100vh}
+    header{padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+    .tabs{display:flex;gap:8px}
+    .btn{padding:8px 12px;border-radius:10px;border:1px solid #eee;background:#fff;cursor:pointer}
+    .card{background:var(--glass);backdrop-filter: blur(6px);border-radius:12px;padding:12px;margin:12px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(0,0,0,0.06)}
+    input,select,textarea{padding:8px;border-radius:8px;border:1px solid #ddd}
+    .pill{display:inline-block;padding:6px 8px;border-radius:999px;font-size:12px}
+    .status-done{background: #dff7e3;color:#0a7a2f}
+    .status-todo{background:#fff3cd;color:#8a5a00}
+    .pig-theme header{background:linear-gradient(90deg,#ffeef6,#fff)}
+    .dog-theme header{background:linear-gradient(90deg,#fff8e6,#fff)}
+    @media(min-width:700px){main{max-width:920px;margin:0 auto}}
+  </style>
+</head>
+<body>
+  <div id="app" class="pig-theme" style="min-height:100vh;">
+    <header>
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,0.06)">📅</div>
+        <div>
+          <h1 style="margin:0;font-size:18px">Thời khoá biểu — <span id="current-user">Pig</span></h1>
+          <div style="font-size:12px;color:#666">Add to Home Screen để dùng như app</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="tabs">
+          <button id="tab-pig" class="btn active">Pig</button>
+          <button id="tab-dog" class="btn">Dog</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="card">
+        <strong>Cấu hình GitHub Sync</strong>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <label>Owner (username): <input id="cfgOwner" placeholder="your-github-username" /></label>
+          <label>Repo: <input id="cfgRepo" placeholder="repo-name" /></label>
+          <label>Path (file): <input id="cfgPath" placeholder="data/pigdog.json" /></label>
+          <label>Personal Access Token (PAT): <input id="cfgToken" placeholder="ghp_xxx" /></label>
+          <div style="display:flex;gap:8px">
+            <button id="btnTest" class="btn">Kiểm tra kết nối</button>
+            <button id="btnLoad" class="btn">Tải dữ liệu từ GitHub</button>
+            <button id="btnPush" class="btn">Đẩy dữ liệu lên GitHub (commit)</button>
+          </div>
+          <div style="font-size:12px;color:#555">Lưu ý: token lưu tạm trong localStorage máy này. Nếu muốn an toàn, dùng backend để ẩn token.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Lập lịch</h3>
+        <form id="addForm" style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="from" type="time" required />
+          <input id="to" type="time" required />
+          <input id="activity" placeholder="Hoạt động (ví dụ: Học vẽ)" required />
+          <select id="status"><option value="todo">Chưa xong</option><option value="done">Hoàn thành</option></select>
+          <button type="submit" class="btn">Thêm / Cập nhật</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <table id="scheduleTable">
+          <thead><tr><th>Thời gian</th><th>Hoạt động</th><th>Trạng thái</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <strong>Data JSON (preview)</strong>
+        <textarea id="jsonPreview" style="width:100%;height:160px"></textarea>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // ----------------- Helper: GitHub API interactions -----------------
+    // Client-only approach: requires Personal Access Token (PAT) with repo scope.
+    // Functions: getFile(), putFile() — use REST API: /repos/:owner/:repo/contents/:path
+
+    function ghHeaders(token){
+      return { 'Authorization': 'token '+token, 'Accept': 'application/vnd.github.v3+json' };
+    }
+
+    async function ghGetFile(owner, repo, path, token){
+      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`;
+      const res = await fetch(url, { headers: ghHeaders(token) });
+      if(res.status === 404) return { notFound: true };
+      if(!res.ok) throw new Error('GitHub GET failed: '+res.status+' '+await res.text());
+      const json = await res.json();
+      return { content: atob(json.content.replace(/
+/g,'')), sha: json.sha, jsonRaw: json };
+    }
+
+    async function ghPutFile(owner, repo, path, token, contentStr, message, sha=null){
+      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`;
+      const body = { message, content: btoa(unescape(encodeURIComponent(contentStr))) };
+      if(sha) body.sha = sha;
+      const res = await fetch(url, { method: 'PUT', headers: Object.assign({'Content-Type':'application/json'}, ghHeaders(token)), body: JSON.stringify(body) });
+      if(!res.ok) throw new Error('GitHub PUT failed: '+res.status+' '+await res.text());
+      return await res.json();
+    }
+
+    // ----------------- App state & storage -----------------
+    const STORAGE_KEY = 'pigdog_local_v1';
+    const cfg = { owner:'', repo:'', path:'data/pigdog.json', token:'' };
+    let schedules = { Pig: [], Dog: [] };
+    let currentUser = 'Pig';
+
+    // UI refs
+    const tabPig = document.getElementById('tab-pig');
+    const tabDog = document.getElementById('tab-dog');
+    const currentUserSpan = document.getElementById('current-user');
+    const scheduleTableBody = document.querySelector('#scheduleTable tbody');
+    const addForm = document.getElementById('addForm');
+    const jsonPreview = document.getElementById('jsonPreview');
+    const cfgOwner = document.getElementById('cfgOwner');
+    const cfgRepo = document.getElementById('cfgRepo');
+    const cfgPath = document.getElementById('cfgPath');
+    const cfgToken = document.getElementById('cfgToken');
+    const btnTest = document.getElementById('btnTest');
+    const btnLoad = document.getElementById('btnLoad');
+    const btnPush = document.getElementById('btnPush');
+
+    function saveLocal(){ localStorage.setItem(STORAGE_KEY, JSON.stringify({cfg, schedules})); }
+    function loadLocal(){
+      try{ const raw = localStorage.getItem(STORAGE_KEY); if(raw){ const o = JSON.parse(raw); Object.assign(cfg, o.cfg || {}); schedules = o.schedules || schedules; } }
+      catch(e){console.warn('Cannot load local', e)}
+    }
+
+    function renderTable(user){
+      scheduleTableBody.innerHTML='';
+      (schedules[user]||[]).sort((a,b)=> a.from.localeCompare(b.from)).forEach((it, idx)=>{
+        const tr = document.createElement('tr');
+        const timeTd = document.createElement('td'); timeTd.textContent = it.from + ' — ' + it.to;
+        const actTd = document.createElement('td'); actTd.textContent = it.activity;
+        const statusTd = document.createElement('td'); const statusSpan = document.createElement('span'); statusSpan.className='pill '+(it.status==='done'?'status-done':'status-todo'); statusSpan.textContent = it.status==='done'?'Hoàn thành':'Chưa xong'; statusTd.appendChild(statusSpan);
+        const ctrlTd = document.createElement('td');
+        const toggleBtn = document.createElement('button'); toggleBtn.className='btn'; toggleBtn.textContent='Chuyển'; toggleBtn.onclick = async ()=>{ it.status = it.status==='done'?'todo':'done'; await pushLocalAndMaybeRemote('Thay đổi trạng thái'); };
+        const delBtn = document.createElement('button'); delBtn.className='btn'; delBtn.textContent='Xoá'; delBtn.onclick = async ()=>{ schedules[user].splice(idx,1); await pushLocalAndMaybeRemote('Xoá mục'); };
+        ctrlTd.appendChild(toggleBtn); ctrlTd.appendChild(delBtn);
+        tr.appendChild(timeTd); tr.appendChild(actTd); tr.appendChild(statusTd); tr.appendChild(ctrlTd);
+        scheduleTableBody.appendChild(tr);
+      });
+      jsonPreview.value = JSON.stringify({meta:{updatedAt:new Date().toISOString()}, data: schedules}, null, 2);
+      saveLocal();
+    }
+
+    function render(){
+      document.getElementById('current-user').textContent = currentUser;
+      document.getElementById('tab-pig').classList.toggle('active', currentUser==='Pig');
+      document.getElementById('tab-dog').classList.toggle('active', currentUser==='Dog');
+      renderTable(currentUser);
+      // fill cfg inputs
+      cfgOwner.value = cfg.owner; cfgRepo.value = cfg.repo; cfgPath.value = cfg.path; cfgToken.value = cfg.token;
+    }
+
+    tabPig.onclick = ()=>{ currentUser='Pig'; render(); }
+    tabDog.onclick = ()=>{ currentUser='Dog'; render(); }
+
+    addForm.onsubmit = async e=>{
+      e.preventDefault();
+      const from = document.getElementById('from').value; const to = document.getElementById('to').value; const activity = document.getElementById('activity').value.trim(); const status = document.getElementById('status').value;
+      if(!from||!to||!activity) return alert('Nhập đủ thông tin');
+      schedules[currentUser].push({from,to,activity,status});
+      schedules[currentUser].sort((a,b)=> a.from.localeCompare(b.from));
+      await pushLocalAndMaybeRemote('Thêm mục mới');
+      addForm.reset();
+    };
+
+    // Push local changes and optionally push to GitHub if configured
+    let lastKnownSha = null;
+    async function pushLocalAndMaybeRemote(commitMsg){
+      renderTable(currentUser);
+      // if GitHub config present -> push
+      if(cfg.owner && cfg.repo && cfg.path && cfg.token){
+        try{
+          const contentStr = JSON.stringify({meta:{updatedAt:new Date().toISOString()}, data: schedules}, null, 2);
+          // get latest sha
+          const got = await ghGetFile(cfg.owner, cfg.repo, cfg.path, cfg.token).catch(e=>{console.warn('getfile', e); return {notFound:true};});
+          const sha = got.sha || null;
+          const resp = await ghPutFile(cfg.owner, cfg.repo, cfg.path, cfg.token, contentStr, commitMsg, sha).catch(err=>{throw err});
+          lastKnownSha = resp.content.sha;
+          console.log('Pushed to GitHub', resp);
+          alert('Đã đồng bộ lên GitHub');
+        }catch(err){
+          console.error(err); alert('Lỗi khi push lên GitHub: '+err.message);
+        }
+      } else {
+        console.log('Chưa cấu hình GitHub — chỉ lưu local');
+      }
+      saveLocal();
+    }
+
+    // Buttons: test, load, push
+    btnTest.onclick = async ()=>{
+      readCfgFromUI();
+      if(!cfg.owner||!cfg.repo||!cfg.path||!cfg.token) return alert('Nhập đủ cấu hình');
+      try{ const got = await ghGetFile(cfg.owner, cfg.repo, cfg.path, cfg.token); if(got.notFound) alert('File chưa tồn tại trên repo. Bạn có thể tạo mới khi nhấn "Đẩy dữ liệu".'); else alert('Kết nối thành công — tìm thấy file.'); }
+      catch(e){ alert('Kết nối lỗi: '+e.message); }
+      saveLocal();
+    };
+
+    btnLoad.onclick = async ()=>{
+      readCfgFromUI();
+      if(!cfg.owner||!cfg.repo||!cfg.path||!cfg.token) return alert('Nhập đủ cấu hình');
+      try{
+        const got = await ghGetFile(cfg.owner, cfg.repo, cfg.path, cfg.token);
+        if(got.notFound){ if(confirm('File chưa tồn tại. Tạo file rỗng trên repo?')){ await pushLocalAndMaybeRemote('Initialize data file'); } return; }
+        const parsed = JSON.parse(got.content);
+        schedules = parsed.data || schedules;
+        lastKnownSha = got.sha;
+        render();
+        alert('Tải dữ liệu thành công từ GitHub');
+      }catch(err){ alert('Lỗi tải dữ liệu: '+err.message); }
+      saveLocal();
+    };
+
+    btnPush.onclick = async ()=>{
+      readCfgFromUI();
+      if(!cfg.owner||!cfg.repo||!cfg.path||!cfg.token) return alert('Nhập đủ cấu hình');
+      await pushLocalAndMaybeRemote('Manual push from client');
+    };
+
+    function readCfgFromUI(){ cfg.owner = cfgOwner.value.trim(); cfg.repo = cfgRepo.value.trim(); cfg.path = cfgPath.value.trim(); cfg.token = cfgToken.value.trim(); localStorage.setItem('pigdog_cfg', JSON.stringify(cfg)); }
+
+    // Initial load local
+    (function init(){
+      // load saved config
+      try{ const saved = JSON.parse(localStorage.getItem('pigdog_cfg')||'{}'); Object.assign(cfg, saved); }catch(e){}
+      loadLocal();
+      // if schedules empty -> init structure
+      schedules.Pig = schedules.Pig || [];
+      schedules.Dog = schedules.Dog || [];
+      render();
+
+      // auto-save local periodically (safety)
+      setInterval(()=>{ saveLocal(); }, 30000);
+
+      // visibility change
+      document.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveLocal(); });
+    })();
+
+    // Optional: auto-pull every N seconds (merge strategy: last-write-wins)
+    let autoPullInterval = null;
+    function startAutoPull(seconds=60){ if(autoPullInterval) clearInterval(autoPullInterval); autoPullInterval = setInterval(async ()=>{
+      if(cfg.owner && cfg.repo && cfg.path && cfg.token){
+        try{
+          const got = await ghGetFile(cfg.owner, cfg.repo, cfg.path, cfg.token).catch(()=>null);
+          if(got && !got.notFound){ const parsed = JSON.parse(got.content); schedules = parsed.data || schedules; lastKnownSha = got.sha; render(); console.log('Auto-pulled data'); }
+        }catch(e){ console.warn('Auto pull failed', e); }
+      }
+    }, seconds*1000); }
+
+    // start auto pull 60s
+    startAutoPull(60);
+
+  </script>
+
+  <!--
+  --- manifest.json ---
+  {
+    "name": "Thời khoá biểu — Pig & Dog",
+    "short_name": "PigDog",
+    "start_url": "/index.html",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#ffffff",
+    "icons": [
+      {"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png"},
+      {"src":"/icons/icon-512.png","sizes":"512x512","type":"image/png"}
+    ]
+  }
+
+  --- sw.js (service worker cơ bản) ---
+  const CACHE_NAME = 'pigdog-cache-v1';
+  const FILES_TO_CACHE = ['/', '/index.html', '/manifest.json', '/sw.js'];
+  self.addEventListener('install', e=>{ e.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(FILES_TO_CACHE))); self.skipWaiting(); });
+  self.addEventListener('activate', e=>{ e.waitUntil(self.clients.claim()); });
+  self.addEventListener('fetch', e=>{ if(e.request.method !== 'GET') return; e.respondWith(caches.match(e.request).then(resp=> resp || fetch(e.request).then(fetchResp=>{ return caches.open(CACHE_NAME).then(cache=>{ cache.put(e.request, fetchResp.clone()); return fetchResp; }); })).catch(()=> caches.match('/index.html'))); });
+
+  -->
+</body>
+</html>
